@@ -114,6 +114,8 @@ model Package {
   @@index([trackingNumber])
   @@index([status])
   @@index([type])
+  @@index([wilayah])
+  @@index([dateReceived])
   @@index([recipientId])
   @@index([created_at])
   @@index([manifestId])
@@ -144,6 +146,7 @@ model ActivityLog {
   operator    String   @db.VarChar(150)
   created_at  DateTime @default(now())
 
+  @@index([type])
   @@index([created_at])
   @@map("activity_logs")
 }

@@ -5,6 +5,8 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 
 @Controller('printer')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('admin', 'petugaspos')
 export class PrinterController {
   constructor(private readonly printerService: PrinterService) {}
 
@@ -14,17 +16,13 @@ export class PrinterController {
   }
 
   @Post('test-print')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'petugaspos')
   async testPrint() {
     return this.printerService.testPrint();
   }
 
   @Post('set-default')
-  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   async setDefault() {
     return this.printerService.setDefault();
   }
 }
-

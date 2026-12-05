@@ -7,6 +7,33 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
 
+interface CachedSession {
+  sessionId: string;
+  expiresAt: number;
+  cachedAt: number;
+  user: {
+    id: string;
+    username: string;
+    name: string;
+    role: string;
+    wilayah: string | null;
+    photo: string | null;
+  };
+}
+
+// Short-lived in-memory session cache (30s TTL) to eliminate redundant remote DB roundtrips per request
+// Explicitly invalidated on login, logout, password/profile update, lock, and unlock.
+const SESSION_CACHE_TTL_MS = 30 * 1000;
+const sessionCache = new Map<string, CachedSession>();
+
+export function invalidateSessionCache(userId?: string) {
+  if (userId) {
+    sessionCache.delete(userId);
+  } else {
+    sessionCache.clear();
+  }
+}
+
 export async function verifyTokenAndSession(
   token: string,
   jwtService: JwtService,
@@ -18,6 +45,17 @@ export async function verifyTokenAndSession(
 
   if (!userId || !sessionId) {
     throw new UnauthorizedException('Identitas sesi tidak valid');
+  }
+
+  const nowMs = Date.now();
+  const cached = sessionCache.get(userId);
+  if (
+    cached &&
+    cached.sessionId === sessionId &&
+    cached.expiresAt > nowMs &&
+    nowMs - cached.cachedAt < SESSION_CACHE_TTL_MS
+  ) {
+    return cached.user;
   }
 
   const operator = await prisma.operator.findUnique({
@@ -36,6 +74,7 @@ export async function verifyTokenAndSession(
   });
 
   if (!operator) {
+    sessionCache.delete(userId);
     throw new UnauthorizedException(
       'Akun pengguna tidak ditemukan atau telah dinonaktifkan',
     );
@@ -45,20 +84,22 @@ export async function verifyTokenAndSession(
   if (
     operator.active_session_id !== sessionId ||
     !operator.session_expires_at ||
-    operator.session_expires_at <= new Date()
+    operator.session_expires_at.getTime() <= nowMs
   ) {
+    sessionCache.delete(userId);
     throw new UnauthorizedException(
       'Sesi ini sudah berakhir atau telah digantikan. Silakan login kembali.',
     );
   }
 
-  if (operator.locked_until && operator.locked_until > new Date()) {
+  if (operator.locked_until && operator.locked_until.getTime() > nowMs) {
+    sessionCache.delete(userId);
     throw new UnauthorizedException(
       'Akun sedang terkunci karena keamanan',
     );
   }
 
-  return {
+  const userProfile = {
     id: operator.id,
     username: operator.username,
     name: operator.name,
@@ -66,6 +107,19 @@ export async function verifyTokenAndSession(
     wilayah: operator.wilayah,
     photo: operator.photo,
   };
+
+  if (sessionCache.size > 2000) {
+    sessionCache.clear();
+  }
+
+  sessionCache.set(userId, {
+    sessionId,
+    expiresAt: operator.session_expires_at.getTime(),
+    cachedAt: nowMs,
+    user: userProfile,
+  });
+
+  return userProfile;
 }
 
 @Injectable()

@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Body,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 
@@ -18,11 +19,12 @@ export class ManifestsController {
   constructor(private manifestsService: ManifestsService) {}
 
   @Get()
-  async findAll() {
-    return this.manifestsService.findAll();
+  async findAll(@Req() req: any) {
+    return this.manifestsService.findAll(req.user);
   }
 
   @Post()
+  @Roles('admin', 'petugaspos')
   async create(
     @Body()
     body: {

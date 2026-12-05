@@ -1,15 +1,55 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+
+const SAFE_PACKAGE_SELECT = {
+  id: true,
+  trackingNumber: true,
+  courier: true,
+  recipientId: true,
+  recipientName: true,
+  asrama: true,
+  wilayah: true,
+  daerah: true,
+  room: true,
+  type: true,
+  status: true,
+  dateReceived: true,
+  kondisi: true,
+  rackLocation: true,
+  receiverName: true,
+  receiverTime: true,
+  created_at: true,
+  updated_at: true,
+};
 
 @Injectable()
 export class ManifestsService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll() {
+  async findAll(actor?: { role?: string; wilayah?: string | null }) {
+    const isKeamanan = actor?.role === 'keamanan';
+    const securityWilayah = isKeamanan ? actor?.wilayah || '__NONE__' : undefined;
+
+    const where = isKeamanan
+      ? {
+          OR: [
+            { packageRef: { wilayah: securityWilayah } },
+            { packages: { some: { wilayah: securityWilayah } } },
+          ],
+        }
+      : {};
+
     return this.prisma.manifest.findMany({
+      where,
+      take: 150,
       include: {
-        packageRef: true,
-        packages: true,
+        packageRef: {
+          select: SAFE_PACKAGE_SELECT,
+        },
+        packages: {
+          where: isKeamanan ? { wilayah: securityWilayah } : undefined,
+          select: SAFE_PACKAGE_SELECT,
+        },
       },
       orderBy: { created_at: 'desc' },
     });
@@ -46,8 +86,8 @@ export class ManifestsService {
     return this.prisma.manifest.findUnique({
       where: { id: manifest.id },
       include: {
-        packageRef: true,
-        packages: true,
+        packageRef: { select: SAFE_PACKAGE_SELECT },
+        packages: { select: SAFE_PACKAGE_SELECT },
       },
     });
   }

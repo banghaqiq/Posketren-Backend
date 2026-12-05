@@ -39,6 +39,9 @@ async function bootstrap() {
     res.setHeader('X-XSS-Protection', '1; mode=block');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=()');
+    if (isProd) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     res.removeHeader('X-Powered-By');
     next();
   });
@@ -50,13 +53,18 @@ async function bootstrap() {
   // Cookie parser for JWT
   app.use(cookieParser());
 
-  // CORS setup with explicit origin allowlist
+  // CORS setup with explicit origin allowlist (including Capacitor Android/iOS origins)
   const allowedOrigins = [
-  'https://posketren.vercel.app',
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
-  process.env.FRONTEND_URL,
-].filter(Boolean) as string[];
+    'https://posketren.vercel.app',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'http://localhost:3001',
+    'http://127.0.0.1:3001',
+    'https://localhost',
+    'http://localhost',
+    'capacitor://localhost',
+    process.env.FRONTEND_URL,
+  ].filter(Boolean) as string[];
 
 const isAllowedOrigin = (origin: string) => {
   return (
@@ -92,6 +100,13 @@ const isAllowedOrigin = (origin: string) => {
       transformOptions: { enableImplicitConversion: true },
     }),
   );
+
+  // Enable graceful shutdown hooks so Prisma disconnects cleanly on SIGTERM/SIGINT
+  app.enableShutdownHooks();
+
+  process.on('unhandledRejection', (reason) => {
+    console.error('[Process] Unhandled Promise Rejection:', reason);
+  });
 
   const port = process.env.PORT || 8080;
   await app.listen(port, '0.0.0.0');

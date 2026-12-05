@@ -3,6 +3,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 
 const execFileAsync = promisify(execFile);
+const EXEC_OPTIONS = { timeout: 5000, maxBuffer: 256 * 1024 };
 
 export interface PrinterStatusResponse {
   connected: boolean;
@@ -41,17 +42,21 @@ export class PrinterService {
         }
       `;
 
-      const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-Command', psCommand]);
+      const { stdout } = await execFileAsync(
+        'powershell.exe',
+        ['-NoProfile', '-Command', psCommand],
+        EXEC_OPTIONS,
+      );
       const data = JSON.parse(stdout.trim());
       return data;
     } catch (err: any) {
-      this.logger.error('Failed to get printer status', err);
+      this.logger.error('Failed to get printer status', err?.message || err);
       return {
         connected: false,
         name: 'Blueprint BP-TD110D',
         port: 'USB001',
         isDefault: false,
-        message: err.message,
+        message: 'Status printer tidak dapat diperiksa pada server saat ini',
       };
     }
   }
@@ -76,11 +81,15 @@ Waktu   : $(Get-Date -Format 'dd-MM-yyyy HH:mm:ss')
         $text | Out-Printer -Name 'Blueprint BP-TD110D'
       `;
 
-      await execFileAsync('powershell.exe', ['-NoProfile', '-Command', psCommand]);
+      await execFileAsync(
+        'powershell.exe',
+        ['-NoProfile', '-Command', psCommand],
+        EXEC_OPTIONS,
+      );
       return { success: true, message: 'Perintah uji cetak berhasil dikirim langsung ke Blueprint BP-TD110D!' };
     } catch (err: any) {
-      this.logger.error('Failed to test print', err);
-      return { success: false, message: `Gagal cetak: ${err.message}` };
+      this.logger.error('Failed to test print', err?.message || err);
+      return { success: false, message: 'Gagal mengirim perintah cetak ke printer thermal' };
     }
   }
 
@@ -90,12 +99,15 @@ Waktu   : $(Get-Date -Format 'dd-MM-yyyy HH:mm:ss')
         (New-Object -ComObject WScript.Network).SetDefaultPrinter('Blueprint BP-TD110D')
         Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Windows' -Name 'LegacyDefaultPrinterMode' -Value 1 -Type DWord
       `;
-      await execFileAsync('powershell.exe', ['-NoProfile', '-Command', psCommand]);
+      await execFileAsync(
+        'powershell.exe',
+        ['-NoProfile', '-Command', psCommand],
+        EXEC_OPTIONS,
+      );
       return { success: true, message: 'Blueprint BP-TD110D berhasil dikonfigurasi sebagai Default Printer Windows' };
     } catch (err: any) {
-      this.logger.error('Failed to set default printer', err);
-      return { success: false, message: err.message };
+      this.logger.error('Failed to set default printer', err?.message || err);
+      return { success: false, message: 'Gagal mengatur printer default pada sistem' };
     }
   }
 }
-

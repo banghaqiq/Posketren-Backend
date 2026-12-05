@@ -29,13 +29,13 @@ export class RateLimitMiddleware implements NestMiddleware {
   }
 
   use(req: Request, res: Response, next: NextFunction) {
-    // Extract real client IP, considering reverse proxy headers
-    const forwarded = req.headers['x-forwarded-for'];
-    const clientIp = (
-      typeof forwarded === 'string'
-        ? forwarded.split(',')[0].trim()
-        : req.socket.remoteAddress || 'unknown'
-    ).replace(/^.*:/, ''); // normalize IPv6 mapped IPv4
+    // Use Express req.ip (respecting 'trust proxy: 1' in main.ts) to prevent X-Forwarded-For spoofing
+    const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').replace(/^::ffff:/, '');
+
+    // Guard against unbounded memory growth under distributed IP flood
+    if (this.ipRecords.size > 50000) {
+      this.ipRecords.clear();
+    }
 
     const path = req.path.toLowerCase();
     const isLogin = path.includes('/auth/login');

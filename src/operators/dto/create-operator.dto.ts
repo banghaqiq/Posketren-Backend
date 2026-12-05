@@ -1,9 +1,8 @@
-import { IsNotEmpty, IsString, IsEnum, IsOptional } from 'class-validator';
-import { Matches } from 'class-validator';
+import { IsNotEmpty, IsString, IsEnum, IsOptional, Matches, MinLength } from 'class-validator';
 
 export class CreateOperatorDto {
   @IsNotEmpty({ message: 'Username wajib diisi' })
-  @IsString() 
+  @IsString()
   @Matches(/^\S+$/, {
     message: 'Username tidak boleh mengandung spasi',
   })
@@ -11,6 +10,7 @@ export class CreateOperatorDto {
 
   @IsNotEmpty({ message: 'Kata sandi wajib diisi' })
   @IsString()
+  @MinLength(6, { message: 'Kata sandi minimal 6 karakter' })
   password: string;
 
   @IsNotEmpty({ message: 'Nama lengkap wajib diisi' })

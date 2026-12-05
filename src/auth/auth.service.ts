@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
+import { invalidateSessionCache } from './jwt.guard';
 import * as bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
 
@@ -119,6 +120,8 @@ export class AuthService {
       );
     }
 
+    invalidateSessionCache(operator.id);
+
     // Jika proses setelah klaim gagal, lepaskan sesi yang baru diklaim.
     try {
       await this.prisma.operator.update({
@@ -194,6 +197,7 @@ export class AuthService {
           session_expires_at: null,
         },
       });
+      invalidateSessionCache(userId);
     } catch (error) {
       // Token tidak valid atau sudah tidak sesuai: tidak mengubah sesi lain.
     }

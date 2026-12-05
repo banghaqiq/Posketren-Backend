@@ -43,6 +43,7 @@ export class AuthController {
     return {
       success: true,
       message: 'Login berhasil',
+      token: result.token,
       user: result.user,
     };
   }
@@ -72,6 +73,14 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @Get('me')
   async me(@Req() req: any) {
+    // JwtAuthGuard already verified and loaded the full operator profile; avoid duplicate DB roundtrip
+    if (req.user) {
+      return {
+        success: true,
+        user: req.user,
+      };
+    }
+
     const userId = req.user?.id || req.user?.sub;
     const profile = await this.authService.getProfile(userId);
 

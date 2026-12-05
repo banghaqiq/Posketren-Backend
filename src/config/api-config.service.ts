@@ -33,20 +33,39 @@ export class ApiConfigService {
       });
     }
 
-    return config;
+    return {
+      ...config,
+      token:
+        config.token && config.token.length > 4
+          ? `${'•'.repeat(Math.min(config.token.length - 4, 16))}${config.token.slice(-4)}`
+          : config.token,
+    };
   }
 
   async updateConfig(data: any) {
-    await this.getConfig(); // Ensure exists
-    return this.prisma.apiConfig.update({
+    const existing = await this.prisma.apiConfig.findUnique({ where: { id: 1 } });
+    if (!existing) {
+      await this.getConfig();
+    }
+    const isMaskedToken =
+      typeof data.token === 'string' && data.token.includes('•');
+
+    const updated = await this.prisma.apiConfig.update({
       where: { id: 1 },
       data: {
         baseUrl: data.baseUrl,
-        token: data.token,
+        ...(isMaskedToken ? {} : { token: data.token }),
         syncFrequency: data.syncFrequency || 'daily',
         mapping_json: data.mapping_json || {},
       },
     });
+    return {
+      ...updated,
+      token:
+        updated.token && updated.token.length > 4
+          ? `${'•'.repeat(Math.min(updated.token.length - 4, 16))}${updated.token.slice(-4)}`
+          : updated.token,
+    };
   }
 
   async triggerSync() {

@@ -4,6 +4,8 @@ import { CreateOperatorDto } from './dto/create-operator.dto';
 import { UpdateOperatorDto } from './dto/update-operator.dto';
 import * as bcrypt from 'bcryptjs';
 import { validateBase64Image } from '../common/security.util';
+import { invalidateSessionCache } from '../auth/jwt.guard';
+import { invalidateAnalyticsCache } from '../analytics/analytics.service';
 
 @Injectable()
 export class OperatorsService {
@@ -126,7 +128,7 @@ export class OperatorsService {
       data.password_hash = await bcrypt.hash(dto.password.trim(), 12);
     }
 
-    return this.prisma.operator.update({
+    const updated = await this.prisma.operator.update({
       where: { id },
       data,
       select: {
@@ -139,6 +141,9 @@ export class OperatorsService {
         created_at: true,
       },
     });
+    invalidateSessionCache(id);
+    invalidateAnalyticsCache();
+    return updated;
   }
 
   async remove(id: string) {
@@ -151,6 +156,8 @@ export class OperatorsService {
     }
 
     await this.prisma.operator.delete({ where: { id } });
+    invalidateSessionCache(id);
+    invalidateAnalyticsCache();
     return { success: true, message: `Petugas '${existing.name}' berhasil dihapus` };
   }
 

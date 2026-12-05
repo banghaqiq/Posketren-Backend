@@ -4,6 +4,7 @@ import { CreatePackageDto } from './dto/create-package.dto';
 import { UpdatePackageDto } from './dto/update-package.dto';
 import * as crypto from 'crypto';
 import { validateBase64Image } from '../common/security.util';
+import { invalidateAnalyticsCache } from '../analytics/analytics.service';
 
 @Injectable()
 export class PackagesService {
@@ -28,7 +29,7 @@ export class PackagesService {
 
     if (type === 'jastip') {
       const prefix = `JSTP-${yy}${month}-`;
-      // Count existing jastip in this month
+      // Append short crypto suffix to prevent duplicate key race condition under concurrent input
       const count = await this.prisma.package.count({
         where: {
           type: 'jastip',
@@ -38,7 +39,8 @@ export class PackagesService {
         },
       });
       const nextNum = String(count + 1).padStart(3, '0');
-      return `${prefix}${nextNum}`;
+      const randSuffix = crypto.randomBytes(2).toString('hex').toUpperCase();
+      return `${prefix}${nextNum}-${randSuffix}`;
     } else {
       // Reguler: PKG-YYYYMMDD-XXXXXXXX
       const randomHex = crypto.randomBytes(4).toString('hex').toUpperCase();
@@ -365,6 +367,7 @@ export class PackagesService {
       this.logger.warn(`Failed to record package_in activity log: ${e?.message}`);
     }
 
+    invalidateAnalyticsCache();
     return created;
   }
 
@@ -484,6 +487,7 @@ export class PackagesService {
       }
     }
 
+    invalidateAnalyticsCache();
     return updated;
   }
 
@@ -507,6 +511,7 @@ export class PackagesService {
       this.logger.warn(`Failed to record package_delete activity log: ${e?.message}`);
     }
 
+    invalidateAnalyticsCache();
     return { success: true, message: `Paket ${id} berhasil dihapus` };
   }
 

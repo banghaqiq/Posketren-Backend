@@ -78,7 +78,7 @@ export class AuthService {
         );
       }
 
-      throw new UnauthorizedException('Username atau kata sandi salah');
+      throw new UnauthorizedException('Username atau kata sandi tidak valid');
     }
 
     // Buat identitas sesi unik untuk perangkat ini.

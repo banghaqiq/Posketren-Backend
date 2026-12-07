@@ -86,6 +86,21 @@ const isAllowedOrigin = (origin: string) => {
     allowedHeaders: ['Content-Type','Authorization'],
   });
 
+  // CSRF protection for cookie-authenticated state-changing requests
+  app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const stateChangingMethods = ['POST', 'PUT', 'PATCH', 'DELETE'];
+    if (stateChangingMethods.includes(req.method) && req.cookies?.['access_token']) {
+      const origin = req.headers.origin;
+      if (origin && !isAllowedOrigin(origin)) {
+        return res.status(403).json({
+          statusCode: 403,
+          message: 'CSRF validation failed: origin not allowed',
+        });
+      }
+    }
+    next();
+  });
+
   // Global prefix /api per README
   app.setGlobalPrefix('api');
 

@@ -38,6 +38,10 @@ export class RateLimitMiddleware implements NestMiddleware {
     }
 
     const path = req.path.toLowerCase();
+    if (path === '/api/health' || path === '/health') {
+      return next();
+    }
+
     const isLogin = path.includes('/auth/login');
     const isPublicSearch = path.includes('/packages') && req.method === 'GET';
 
@@ -48,7 +52,7 @@ export class RateLimitMiddleware implements NestMiddleware {
     if (isLogin) {
       maxLimit = 15; // Max 15 login attempts per minute per IP
     } else if (isPublicSearch) {
-      maxLimit = 60; // Max 60 package searches per minute per IP
+      maxLimit = 120; // Max 120 package searches per minute per IP (NAT-friendly)
     }
 
     const recordKey = `${clientIp}:${isLogin ? 'login' : isPublicSearch ? 'search' : 'general'}`;

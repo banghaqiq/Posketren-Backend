@@ -7,11 +7,13 @@ interface CachedAnalytics {
   cachedAt: number;
 }
 
-const ANALYTICS_CACHE_TTL_MS = 15 * 1000;
+const ANALYTICS_CACHE_TTL_MS = 60 * 1000;
 const analyticsCache = new Map<string, CachedAnalytics>();
+const inFlightAnalytics = new Map<string, Promise<any>>();
 
 export function invalidateAnalyticsCache() {
   analyticsCache.clear();
+  inFlightAnalytics.clear();
 }
 
 @Injectable()
@@ -29,15 +31,34 @@ export class AnalyticsService {
       return cached.data;
     }
 
+    // Deduplicate concurrent cold-cache requests to prevent DB connection pool exhaustion
+    const existingFlight = inFlightAnalytics.get(cacheKey);
+    if (existingFlight) {
+      return existingFlight;
+    }
+
+    const promise = this.computeDashboardStats(isKeamanan, securityWilayah, cacheKey, nowMs)
+      .finally(() => {
+        inFlightAnalytics.delete(cacheKey);
+      });
+    inFlightAnalytics.set(cacheKey, promise);
+    return promise;
+  }
+
+  private async computeDashboardStats(
+    isKeamanan: boolean,
+    securityWilayah: string | null,
+    cacheKey: string,
+    nowMs: number,
+  ) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const todayStr = new Date().toISOString().slice(0, 10);
 
     const packageWhere = isKeamanan ? { wilayah: securityWilayah! } : {};
 
-    // Collapse 11 separate package count() queries into 1 single SQL aggregation query
-    // + 1 combined students/operators count query + 2 lightweight findMany (excluding base64 proof_image)
-    const [pkgAggRows, entityCountsRows, recentPackages, recentLogs] = await Promise.all([
+    // Collapse package + student + operator counts into 1 single SQL query + 2 lightweight findMany
+    const [statsRows, recentPackages, recentLogs] = await Promise.all([
       isKeamanan
         ? this.prisma.$queryRaw<any[]>(Prisma.sql`
             SELECT
@@ -51,7 +72,9 @@ export class AnalyticsService {
               COUNT(*) FILTER (WHERE "status" = 'kadaluarsa')::int AS "expiredCount",
               COUNT(*) FILTER (WHERE "status" = 'dikembalikan')::int AS "returnedCount",
               COUNT(*) FILTER (WHERE "status" = 'paket_anonim')::int AS "anonymousCount",
-              COUNT(*) FILTER (WHERE "created_at" >= ${today} OR "dateReceived" = ${todayStr})::int AS "todayIncoming"
+              COUNT(*) FILTER (WHERE "created_at" >= ${today} OR "dateReceived" = ${todayStr})::int AS "todayIncoming",
+              (SELECT COUNT(*)::int FROM "students") AS "studentCount",
+              (SELECT COUNT(*)::int FROM "operators") AS "operatorCount"
             FROM "packages"
             WHERE "wilayah" = ${securityWilayah}
           `)
@@ -67,14 +90,11 @@ export class AnalyticsService {
               COUNT(*) FILTER (WHERE "status" = 'kadaluarsa')::int AS "expiredCount",
               COUNT(*) FILTER (WHERE "status" = 'dikembalikan')::int AS "returnedCount",
               COUNT(*) FILTER (WHERE "status" = 'paket_anonim')::int AS "anonymousCount",
-              COUNT(*) FILTER (WHERE "created_at" >= ${today} OR "dateReceived" = ${todayStr})::int AS "todayIncoming"
+              COUNT(*) FILTER (WHERE "created_at" >= ${today} OR "dateReceived" = ${todayStr})::int AS "todayIncoming",
+              (SELECT COUNT(*)::int FROM "students") AS "studentCount",
+              (SELECT COUNT(*)::int FROM "operators") AS "operatorCount"
             FROM "packages"
           `),
-      this.prisma.$queryRaw<any[]>(Prisma.sql`
-        SELECT
-          (SELECT COUNT(*)::int FROM "students") AS "studentCount",
-          (SELECT COUNT(*)::int FROM "operators") AS "operatorCount"
-      `),
       this.prisma.package.findMany({
         where: packageWhere,
         take: 8,
@@ -109,8 +129,8 @@ export class AnalyticsService {
       }),
     ]);
 
-    const agg = pkgAggRows[0] || {};
-    const counts = entityCountsRows[0] || {};
+    const agg = statsRows[0] || {};
+    const counts = agg;
 
     const totalPackages = Number(agg.totalPackages || 0);
     const regularCount = Number(agg.regularCount || 0);
